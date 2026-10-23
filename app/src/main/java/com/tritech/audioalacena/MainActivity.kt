@@ -1,20 +1,226 @@
 package com.tritech.audioalacena
 
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.enableEdgeToEdge
+import android.speech.tts.TextToSpeech
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+import android.Manifest //IMPORT PARA CAMARA NACHO
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Environment
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
+
+    private lateinit var textToSpeech: TextToSpeech
+
+    private lateinit var contenedorPrincipal: LinearLayout
+    private lateinit var txtTitulo: TextView
+
+    private lateinit var btnEscanear: Button
+    private lateinit var btnInventario: Button
+    private lateinit var btnConfiguracion: Button
+
+    private var fotoUri: Uri? = null
+
+    private val solicitarPermisoCamara =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { concedido ->
+            if (concedido) {
+                abrirCamara()
+            } else {
+                hablar("Se necesita permiso para utilizar la cámara")
+            }
+        }
+
+    private val tomarFoto =
+        registerForActivityResult(
+            ActivityResultContracts.TakePicture()
+        ) { guardada ->
+
+            if (guardada) {
+                anunciarResultado("Foto capturada correctamente")
+            } else {
+                anunciarResultado("No se pudo capturar la imagen")
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContentView(R.layout.activity_main)
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
-            insets
+
+        // Relacionamos los controles del XML
+        contenedorPrincipal = findViewById(R.id.contenedorPrincipal)
+        txtTitulo = findViewById(R.id.txtTitulo)
+
+        btnEscanear = findViewById(R.id.btnEscanear)
+        btnInventario = findViewById(R.id.btnInventario)
+        btnConfiguracion = findViewById(R.id.btnConfiguracion)
+
+        // Inicializamos la voz
+        textToSpeech = TextToSpeech(this, this)
+
+
+        btnEscanear.setOnClickListener {
+            hablar("Escaneando producto. Apunte la cámara al producto y tome una foto.")
+
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                abrirCamara()
+            } else {
+                solicitarPermisoCamara.launch(
+                    Manifest.permission.CAMERA
+                )
+            }
         }
+
+
+        btnConfiguracion.setOnClickListener {
+            val intent = Intent(this, ConfiguracionActivity::class.java)
+            startActivity(intent)
+        }
+
+        aplicarContraste()
+    }
+
+    private fun abrirCamara() {
+        try {
+            val directorio = getExternalFilesDir(
+                Environment.DIRECTORY_PICTURES
+            ) ?: throw IllegalStateException()
+
+            if (!directorio.exists()) {
+                directorio.mkdirs()
+            }
+
+            val archivo = File.createTempFile(
+                "producto_",
+                ".jpg",
+                directorio
+            )
+
+            val uri = FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                archivo
+            )
+
+            fotoUri = uri
+            tomarFoto.launch(uri)
+
+        } catch (e: Exception) {
+            hablar("No se pudo abrir la cámara")
+        }
+    }
+
+    override fun onInit(status: Int) {
+
+        if (status == TextToSpeech.SUCCESS) {
+
+            textToSpeech.language = Locale("es", "AR")
+
+            aplicarVelocidadVoz()
+        }
+    }
+
+    private fun hablar(mensaje: String) {
+        if (::textToSpeech.isInitialized) {
+            textToSpeech.speak(
+                mensaje,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "mensaje_audioalacena"
+            )
+        }
+    }
+
+    private fun anunciarResultado(mensaje: String) {
+        val accessibilityManager =
+            getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+
+        if (accessibilityManager.isTouchExplorationEnabled) {
+            val vista = findViewById<View>(R.id.contenedorPrincipal)
+            vista.announceForAccessibility(mensaje)
+        } else {
+            hablar(mensaje)
+        }
+    }
+
+    private fun aplicarVelocidadVoz() {
+
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val velocidadGuardada =
+            preferencias.getInt("velocidad", 10)
+
+        // Convertimos el valor de la barra a velocidad de voz
+        val velocidad = 0.5f + (velocidadGuardada / 20f)
+
+        textToSpeech.setSpeechRate(velocidad)
+    }
+
+    private fun aplicarContraste() {
+
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val contrasteActivado =
+            preferencias.getBoolean("contraste", false)
+
+        if (contrasteActivado) {
+
+            // Modo alto contraste
+            contenedorPrincipal.setBackgroundColor(Color.BLACK)
+
+            txtTitulo.setTextColor(Color.WHITE)
+
+            btnEscanear.setTextColor(Color.BLACK)
+            btnInventario.setTextColor(Color.BLACK)
+            btnConfiguracion.setTextColor(Color.BLACK)
+
+        } else {
+
+            // Modo normal
+            contenedorPrincipal.setBackgroundColor(Color.WHITE)
+
+            txtTitulo.setTextColor(Color.BLACK)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        aplicarContraste()
+
+        if (::textToSpeech.isInitialized) {
+            aplicarVelocidadVoz()
+        }
+    }
+
+    // Para evitar intentar detener la voz si todavía no termino de inicializarse
+    override fun onDestroy() {
+        if (::textToSpeech.isInitialized) {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
+
+        super.onDestroy()
     }
 }
