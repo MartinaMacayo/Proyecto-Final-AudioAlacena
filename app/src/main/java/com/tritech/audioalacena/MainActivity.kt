@@ -10,6 +10,18 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
 
+import android.Manifest //IMPORT PARA CAMARA NACHO
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Environment
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var textToSpeech: TextToSpeech
@@ -20,6 +32,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var btnEscanear: Button
     private lateinit var btnInventario: Button
     private lateinit var btnConfiguracion: Button
+
+    private var fotoUri: Uri? = null
+
+    private val solicitarPermisoCamara =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { concedido ->
+            if (concedido) {
+                abrirCamara()
+            } else {
+                hablar("Se necesita permiso para utilizar la cámara")
+            }
+        }
+
+    private val tomarFoto =
+        registerForActivityResult(
+            ActivityResultContracts.TakePicture()
+        ) { guardada ->
+
+            if (guardada) {
+                anunciarResultado("Foto capturada correctamente")
+            } else {
+                anunciarResultado("No se pudo capturar la imagen")
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,9 +73,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         // Inicializamos la voz
         textToSpeech = TextToSpeech(this, this)
 
+
         btnEscanear.setOnClickListener {
-            hablar("Iniciando escaneo de producto")
+            hablar("Escaneando producto. Apunte la cámara al producto y tome una foto.")
+
+            if (ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                abrirCamara()
+            } else {
+                solicitarPermisoCamara.launch(
+                    Manifest.permission.CAMERA
+                )
+            }
         }
+
 
         btnConfiguracion.setOnClickListener {
             val intent = Intent(this, ConfiguracionActivity::class.java)
@@ -46,6 +97,36 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         aplicarContraste()
+    }
+
+    private fun abrirCamara() {
+        try {
+            val directorio = getExternalFilesDir(
+                Environment.DIRECTORY_PICTURES
+            ) ?: throw IllegalStateException()
+
+            if (!directorio.exists()) {
+                directorio.mkdirs()
+            }
+
+            val archivo = File.createTempFile(
+                "producto_",
+                ".jpg",
+                directorio
+            )
+
+            val uri = FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                archivo
+            )
+
+            fotoUri = uri
+            tomarFoto.launch(uri)
+
+        } catch (e: Exception) {
+            hablar("No se pudo abrir la cámara")
+        }
     }
 
     override fun onInit(status: Int) {
@@ -59,13 +140,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun hablar(mensaje: String) {
+        if (::textToSpeech.isInitialized) {
+            textToSpeech.speak(
+                mensaje,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "mensaje_audioalacena"
+            )
+        }
+    }
 
-        textToSpeech.speak(
-            mensaje,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            null
-        )
+    private fun anunciarResultado(mensaje: String) {
+        val accessibilityManager =
+            getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+
+        if (accessibilityManager.isTouchExplorationEnabled) {
+            val vista = findViewById<View>(R.id.contenedorPrincipal)
+            vista.announceForAccessibility(mensaje)
+        } else {
+            hablar(mensaje)
+        }
     }
 
     private fun aplicarVelocidadVoz() {
@@ -120,10 +214,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    // Para evitar intentar detener la voz si todavía no termino de inicializarse
     override fun onDestroy() {
-
-        textToSpeech.stop()
-        textToSpeech.shutdown()
+        if (::textToSpeech.isInitialized) {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
 
         super.onDestroy()
     }
