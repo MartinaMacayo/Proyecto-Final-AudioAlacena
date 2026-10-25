@@ -10,7 +10,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
 
-import android.Manifest //IMPORT PARA CAMARA NACHO
+//IMPORT PARA CAMARA
+import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
@@ -21,6 +22,14 @@ import java.io.File
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+
+
+// IMPORT PARA GOOGLE ML KIT
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+
+
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -50,9 +59,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         registerForActivityResult(
             ActivityResultContracts.TakePicture()
         ) { guardada ->
-
             if (guardada) {
-                anunciarResultado("Foto capturada correctamente")
+                fotoUri?.let { uri ->
+                    reconocerTexto(uri)
+                }
             } else {
                 anunciarResultado("No se pudo capturar la imagen")
             }
@@ -149,6 +159,48 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         }
     }
+
+
+
+    private fun reconocerTexto(uri: Uri) {
+        try {
+            val imagen = InputImage.fromFilePath(this, uri)
+
+            val reconocedor = TextRecognition.getClient(
+                TextRecognizerOptions.DEFAULT_OPTIONS
+            )
+
+            reconocedor.process(imagen)
+                .addOnSuccessListener { resultado ->
+                    val textoDetectado = resultado.text.trim()
+
+                    if (textoDetectado.isNotBlank()) {
+                        anunciarResultado(
+                            "Texto reconocido: $textoDetectado"
+                        )
+                    } else {
+                        anunciarResultado(
+                            "No se encontró texto en la imagen"
+                        )
+                    }
+                }
+                .addOnFailureListener {
+                    anunciarResultado(
+                        "No se pudo reconocer el texto"
+                    )
+                }
+                .addOnCompleteListener {
+                    reconocedor.close()
+                }
+
+        } catch (e: Exception) {
+            anunciarResultado(
+                "No se pudo procesar la fotografía"
+            )
+        }
+    }
+
+
 
     private fun anunciarResultado(mensaje: String) {
         val accessibilityManager =
