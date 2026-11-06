@@ -29,6 +29,16 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
+// IMPORT PARA EDITAR TEXTO RECONOCIDO
+import android.app.AlertDialog
+import android.widget.EditText
+
+// IMPORT PARA RECONOCIMIENTO DE VOZ
+import android.app.Activity
+import android.speech.RecognizerIntent
+
+import android.speech.tts.UtteranceProgressListener
+
 
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
@@ -55,18 +65,73 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+
     private val tomarFoto =
         registerForActivityResult(
             ActivityResultContracts.TakePicture()
         ) { guardada ->
+
             if (guardada) {
-                fotoUri?.let { uri ->
-                    reconocerTexto(uri)
-                }
+                textToSpeech.speak(
+                    "Foto tomada.",
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "foto_tomada"
+                )
+
+                textToSpeech.setOnUtteranceProgressListener(
+                    object : UtteranceProgressListener() {
+
+                        override fun onStart(utteranceId: String?) {}
+
+                        override fun onDone(utteranceId: String?) {
+                            if (utteranceId == "foto_tomada") {
+                                runOnUiThread {
+                                    fotoUri?.let { uri ->
+                                        reconocerTexto(uri)
+                                    }
+                                }
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?) {}
+                    }
+                )
+
             } else {
-                anunciarResultado("No se pudo capturar la imagen")
+                hablar("No se pudo sacar la foto.")
             }
         }
+
+
+    private val reconocimientoVoz =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { resultado ->
+
+            if (resultado.resultCode == Activity.RESULT_OK) {
+
+                val opciones = resultado.data?.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS
+                )
+
+                val nombreDictado = opciones?.firstOrNull()?.trim()
+
+                if (!nombreDictado.isNullOrBlank()) {
+                    confirmarNombreDictado(nombreDictado)
+                } else {
+                    hablar(
+                        "No pude reconocer el nombre. " +
+                                "Podés intentarlo nuevamente."
+                    )
+                }
+
+            } else {
+                hablar("No se recibió ningún nombre. Podés intentarlo nuevamente.")
+            }
+        }
+
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,6 +227,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
 
+
+
+
     private fun reconocerTexto(uri: Uri) {
         try {
             val imagen = InputImage.fromFilePath(this, uri)
@@ -172,21 +240,55 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             reconocedor.process(imagen)
                 .addOnSuccessListener { resultado ->
+
                     val textoDetectado = resultado.text.trim()
 
                     if (textoDetectado.isNotBlank()) {
-                        anunciarResultado(
-                            "Texto reconocido: $textoDetectado"
-                        )
+
+                        val nombrePropuesto = textoDetectado
+
+                        val dialogo = AlertDialog.Builder(this)
+                            .setTitle("Producto reconocido")
+                            .setMessage(
+                                "El nombre detectado es: $nombrePropuesto. " +
+                                        "¿Querés confirmar el nombre o editarlo por voz?"
+                            )
+                            .setPositiveButton("Confirmar nombre") { _, _ ->
+
+                                anunciarResultado(
+                                    "Nombre confirmado: $nombrePropuesto"
+                                )
+                            }
+                            .setNegativeButton("Editar por voz") { _, _ ->
+                                textToSpeech.stop()
+                                iniciarEdicionPorVoz()
+                            }
+                            .create()
+
+                        dialogo.setOnShowListener {
+                            hablar(
+                                "Producto reconocido. " +
+                                        "El nombre detectado es: $nombrePropuesto. " +
+                                        "Para aceptar, elegí confirmar nombre. " +
+                                        "Para corregirlo, elegí editar por voz."
+                            )
+                        }
+
+                        dialogo.show()
+
                     } else {
+
                         anunciarResultado(
-                            "No se encontró texto en la imagen"
+                            "No se encontró texto en la imagen. " +
+                                    "Podés intentar sacar otra fotografía."
                         )
                     }
                 }
                 .addOnFailureListener {
+
                     anunciarResultado(
-                        "No se pudo reconocer el texto"
+                        "No se pudo reconocer el texto. " +
+                                "Intentá nuevamente."
                     )
                 }
                 .addOnCompleteListener {
@@ -194,11 +296,74 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
 
         } catch (e: Exception) {
+
             anunciarResultado(
                 "No se pudo procesar la fotografía"
             )
         }
     }
+
+
+
+    private fun iniciarEdicionPorVoz() {
+
+        //hablar("Decime cómo querés guardar el nombre del producto.")
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                "es-AR"
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "Decí el nombre del producto"
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_MAX_RESULTS,
+                1
+            )
+        }
+
+        try {
+            reconocimientoVoz.launch(intent)
+        } catch (e: Exception) {
+            hablar("No se pudo iniciar el reconocimiento de voz.")
+        }
+    }
+
+
+
+    private fun confirmarNombreDictado(nombre: String) {
+
+        AlertDialog.Builder(this)
+            .setTitle("Confirmar nombre")
+            .setMessage(
+                "El nombre reconocido es: $nombre. " +
+                        "¿Querés utilizar este nombre?"
+            )
+            .setPositiveButton("Confirmar") { _, _ ->
+
+                hablar("Nombre confirmado: $nombre")
+            }
+            .setNegativeButton("Editar nuevamente") { _, _ ->
+
+                iniciarEdicionPorVoz()
+            }
+            .show()
+
+        hablar(
+            "Escuché: $nombre. " +
+                    "¿Querés confirmar este nombre o editarlo nuevamente?"
+        )
+    }
+
 
 
 
