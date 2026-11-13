@@ -107,6 +107,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             contenedorPrincipal.setBackgroundColor(Color.WHITE)
 
             txtTitulo.setTextColor(Color.BLACK)
+
+            btnEscanear.setTextColor(Color.BLACK)
+            btnInventario.setTextColor(Color.BLACK)
+            btnConfiguracion.setTextColor(Color.BLACK)
         }
     }
 
