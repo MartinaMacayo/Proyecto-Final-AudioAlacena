@@ -114,15 +114,33 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun aplicarTamanoLetra() {
+
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val tamanoGuardado =
+            preferencias.getInt("tamanoLetra", 10)
+
+        val tamanoTexto = 18f + tamanoGuardado
+
+        txtTitulo.textSize = tamanoTexto + 8
+        btnEscanear.textSize = tamanoTexto
+        btnInventario.textSize = tamanoTexto
+        btnConfiguracion.textSize = tamanoTexto
+    }
+
     override fun onResume() {
         super.onResume()
 
         aplicarContraste()
+        aplicarTamanoLetra()
 
         if (::textToSpeech.isInitialized) {
             aplicarVelocidadVoz()
         }
     }
+
 
     override fun onDestroy() {
 

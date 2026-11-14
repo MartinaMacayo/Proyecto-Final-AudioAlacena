@@ -29,6 +29,22 @@
         android:progress="10"
         android:layout_marginBottom="24dp" />
 
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Tamaño de letra"
+        android:textSize="18sp"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="8dp" />
+
+    <SeekBar
+        android:id="@+id/seekTamanoLetra"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="20"
+        android:progress="10"
+        android:layout_marginBottom="24dp" />
+
     <Switch
         android:id="@+id/switchContraste"
         android:layout_width="wrap_content"
