@@ -21,6 +21,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Escanear producto"
+        android:contentDescription="Escanear producto"
         android:layout_marginBottom="16dp" />
 
     <Button
@@ -28,12 +29,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Ver inventario"
+        android:contentDescription="Ver inventario"
         android:layout_marginBottom="16dp" />
 
     <Button
         android:id="@+id/btnConfiguracion"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Configuración" />
+        android:text="Configuración"
+        android:contentDescription="Configuración" />
 
 </LinearLayout>
