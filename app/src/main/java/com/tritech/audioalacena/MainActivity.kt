@@ -253,13 +253,34 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             contenedorPrincipal.setBackgroundColor(Color.WHITE)
 
             txtTitulo.setTextColor(Color.BLACK)
+
+            btnEscanear.setTextColor(Color.BLACK)
+            btnInventario.setTextColor(Color.BLACK)
+            btnConfiguracion.setTextColor(Color.BLACK)
         }
+    }
+
+    private fun aplicarTamanoLetra() {
+
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val tamanoGuardado =
+            preferencias.getInt("tamanoLetra", 10)
+
+        val tamanoTexto = 18f + tamanoGuardado
+
+        txtTitulo.textSize = tamanoTexto + 8
+        btnEscanear.textSize = tamanoTexto
+        btnInventario.textSize = tamanoTexto
+        btnConfiguracion.textSize = tamanoTexto
     }
 
     override fun onResume() {
         super.onResume()
 
         aplicarContraste()
+        aplicarTamanoLetra()
 
         if (::textToSpeech.isInitialized) {
             aplicarVelocidadVoz()
