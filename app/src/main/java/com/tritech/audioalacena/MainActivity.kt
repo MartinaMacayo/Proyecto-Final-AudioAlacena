@@ -125,10 +125,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        btnInventario.setOnClickListener {
+            hablar("Abriendo inventario")
+        }
 
         btnConfiguracion.setOnClickListener {
+            hablar("Abriendo configuracion")
             val intent = Intent(this, ConfiguracionActivity::class.java)
             startActivity(intent)
+
         }
 
         aplicarContraste()
@@ -278,16 +283,45 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             contenedorPrincipal.setBackgroundColor(Color.WHITE)
 
             txtTitulo.setTextColor(Color.BLACK)
+
+            btnEscanear.setTextColor(Color.BLACK)
+            btnInventario.setTextColor(Color.BLACK)
+            btnConfiguracion.setTextColor(Color.BLACK)
         }
+    }
+
+    private fun aplicarTamanoLetra() {
+
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val tamanoGuardado =
+            preferencias.getInt("tamanoLetra", 10)
+
+        val tamanoBotones = 16f + (tamanoGuardado * 0.5f)
+        val tamanoTitulo = 24f + (tamanoGuardado * 0.5f)
+
+        txtTitulo.textSize = tamanoTitulo
+        btnEscanear.textSize = tamanoBotones
+        btnInventario.textSize = tamanoBotones
+        btnConfiguracion.textSize = tamanoBotones
     }
 
     override fun onResume() {
         super.onResume()
 
         aplicarContraste()
+        aplicarTamanoLetra()
 
         if (::textToSpeech.isInitialized) {
             aplicarVelocidadVoz()
+
+            textToSpeech.speak(
+                "Volviendo al Menú principal",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "menuPrincipal"
+            )
         }
     }
 
