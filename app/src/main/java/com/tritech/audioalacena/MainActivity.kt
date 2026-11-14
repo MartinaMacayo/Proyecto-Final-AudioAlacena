@@ -268,12 +268,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val tamanoGuardado =
             preferencias.getInt("tamanoLetra", 10)
 
-        val tamanoTexto = 18f + tamanoGuardado
+        val tamanoBotones = 16f + (tamanoGuardado * 0.5f)
+        val tamanoTitulo = 24f + (tamanoGuardado * 0.5f)
 
-        txtTitulo.textSize = tamanoTexto + 8
-        btnEscanear.textSize = tamanoTexto
-        btnInventario.textSize = tamanoTexto
-        btnConfiguracion.textSize = tamanoTexto
+        txtTitulo.textSize = tamanoTitulo
+        btnEscanear.textSize = tamanoBotones
+        btnInventario.textSize = tamanoBotones
+        btnConfiguracion.textSize = tamanoBotones
     }
 
     override fun onResume() {
@@ -284,6 +285,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (::textToSpeech.isInitialized) {
             aplicarVelocidadVoz()
+
+            textToSpeech.speak(
+                "Volviendo al Menú principal",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "menuPrincipal"
+            )
         }
     }
 

@@ -1,54 +1,109 @@
 package com.tritech.audioalacena
 
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.widget.Button
 import android.widget.SeekBar
 import android.widget.Switch
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import android.speech.tts.TextToSpeech
 import java.util.Locale
+
 class ConfiguracionActivity : AppCompatActivity() {
 
+    private var ttsListo = false
     private lateinit var seekVelocidad: SeekBar
     private lateinit var switchContraste: Switch
     private lateinit var btnGuardarConfiguracion: Button
-
-    private lateinit var textToSpeech: TextToSpeech
+    private lateinit var btnVolverMenu: Button
 
     private lateinit var seekTamanoLetra: SeekBar
+    private lateinit var txtPorcentajeLetra: TextView
 
+    private lateinit var textToSpeech: TextToSpeech
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_configuracion)
 
+        // Inicializar TextToSpeech
         textToSpeech = TextToSpeech(this) { status ->
+
             if (status == TextToSpeech.SUCCESS) {
-                textToSpeech.language = Locale("es", "AR")
+
+                val resultadoIdioma =
+                    textToSpeech.setLanguage(Locale("es", "AR"))
+
+                if (resultadoIdioma != TextToSpeech.LANG_MISSING_DATA &&
+                    resultadoIdioma != TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    ttsListo = true
+                }
             }
         }
+        // Relacionar controles con el XML
         seekVelocidad = findViewById(R.id.seekVelocidad)
         switchContraste = findViewById(R.id.switchContraste)
         btnGuardarConfiguracion = findViewById(R.id.btnGuardarConfiguracion)
+        btnVolverMenu = findViewById(R.id.btnVolverMenu)
+
         seekTamanoLetra = findViewById(R.id.seekTamanoLetra)
+        txtPorcentajeLetra = findViewById(R.id.txtPorcentajeLetra)
 
-        val preferencias = getSharedPreferences("configuracion", MODE_PRIVATE)
+        // Preferencias guardadas
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
 
-        // Recuperar valores guardados
-        val velocidadGuardada = preferencias.getInt("velocidad", 10)
-        val contrasteGuardado = preferencias.getBoolean("contraste", false)
-        val tamanoLetraGuardado = preferencias.getInt("tamanoLetra", 10)
-        seekTamanoLetra.progress = tamanoLetraGuardado
+        val velocidadGuardada =
+            preferencias.getInt("velocidad", 10)
 
+        val contrasteGuardado =
+            preferencias.getBoolean("contraste", false)
 
+        val tamanoLetraGuardado =
+            preferencias.getInt("tamanoLetra", 10)
+
+        // Mostrar valores guardados
         seekVelocidad.progress = velocidadGuardada
         switchContraste.isChecked = contrasteGuardado
+
+        seekTamanoLetra.progress = tamanoLetraGuardado
+        txtPorcentajeLetra.text =
+            "Tamaño de letra: ${calcularPorcentaje(tamanoLetraGuardado)}%"
+
+        // Actualizar porcentaje mientras se mueve la barra
+        seekTamanoLetra.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    txtPorcentajeLetra.text =
+                        "Tamaño de letra: ${calcularPorcentaje(progress)}%"
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                }
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                }
+            }
+        )
+
+        // Guardar configuración
         btnGuardarConfiguracion.setOnClickListener {
 
-            val velocidadSeleccionada = seekVelocidad.progress
-            val contrasteSeleccionado = switchContraste.isChecked
-            val tamanoLetraSeleccionado = seekTamanoLetra.progress
+            val velocidadSeleccionada =
+                seekVelocidad.progress
+
+            val contrasteSeleccionado =
+                switchContraste.isChecked
+
+            val tamanoLetraSeleccionado =
+                seekTamanoLetra.progress
 
             preferencias.edit()
                 .putInt("velocidad", velocidadSeleccionada)
@@ -62,14 +117,32 @@ class ConfiguracionActivity : AppCompatActivity() {
                 Toast.LENGTH_SHORT
             ).show()
 
-            textToSpeech.speak(
-                "Configuración guardada correctamente",
-                TextToSpeech.QUEUE_FLUSH,
-                null,
-                null
-            )
+            if (ttsListo) {
+
+                val velocidad =
+                    0.5f + (velocidadSeleccionada / 20f)
+
+                textToSpeech.setSpeechRate(velocidad)
+
+                textToSpeech.speak(
+                    "Configuración guardada correctamente",
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "mensajeConfiguracion"
+                )
+            }
+        }
+
+        // Volver al menú principal
+        btnVolverMenu.setOnClickListener {
+            finish()
         }
     }
+
+    private fun calcularPorcentaje(progress: Int): Int {
+        return 100 + (progress - 10) * 5
+    }
+
     override fun onDestroy() {
         textToSpeech.stop()
         textToSpeech.shutdown()
