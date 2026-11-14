@@ -100,10 +100,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+        btnInventario.setOnClickListener {
+            hablar("Abriendo inventario")
+        }
 
         btnConfiguracion.setOnClickListener {
+            hablar("Abriendo configuracion")
             val intent = Intent(this, ConfiguracionActivity::class.java)
             startActivity(intent)
+
         }
 
         aplicarContraste()

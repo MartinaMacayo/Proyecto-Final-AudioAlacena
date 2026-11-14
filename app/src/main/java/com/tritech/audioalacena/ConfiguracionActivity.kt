@@ -13,6 +13,7 @@ import java.util.Locale
 class ConfiguracionActivity : AppCompatActivity() {
 
     private var ttsListo = false
+
     private lateinit var seekVelocidad: SeekBar
     private lateinit var switchContraste: Switch
     private lateinit var btnGuardarConfiguracion: Button
@@ -35,13 +36,15 @@ class ConfiguracionActivity : AppCompatActivity() {
                 val resultadoIdioma =
                     textToSpeech.setLanguage(Locale("es", "AR"))
 
-                if (resultadoIdioma != TextToSpeech.LANG_MISSING_DATA &&
+                if (
+                    resultadoIdioma != TextToSpeech.LANG_MISSING_DATA &&
                     resultadoIdioma != TextToSpeech.LANG_NOT_SUPPORTED
                 ) {
                     ttsListo = true
                 }
             }
         }
+
         // Relacionar controles con el XML
         seekVelocidad = findViewById(R.id.seekVelocidad)
         switchContraste = findViewById(R.id.switchContraste)
@@ -67,12 +70,49 @@ class ConfiguracionActivity : AppCompatActivity() {
         // Mostrar valores guardados
         seekVelocidad.progress = velocidadGuardada
         switchContraste.isChecked = contrasteGuardado
-
         seekTamanoLetra.progress = tamanoLetraGuardado
+
         txtPorcentajeLetra.text =
             "Tamaño de letra: ${calcularPorcentaje(tamanoLetraGuardado)}%"
 
-        // Actualizar porcentaje mientras se mueve la barra
+        // Barra de velocidad de voz
+        seekVelocidad.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    // No hace nada mientras se mueve
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                }
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+
+                    val valor = seekBar?.progress ?: 10
+
+                    if (ttsListo) {
+
+                        val velocidad =
+                            0.5f + (valor / 20f)
+
+                        textToSpeech.setSpeechRate(velocidad)
+
+                        textToSpeech.speak(
+                            "Velocidad de voz ajustada",
+                            TextToSpeech.QUEUE_FLUSH,
+                            null,
+                            "velocidadVoz"
+                        )
+                    }
+                }
+            }
+        )
+
+        // Barra de tamaño de letra
         seekTamanoLetra.setOnSeekBarChangeListener(
             object : SeekBar.OnSeekBarChangeListener {
 
@@ -81,17 +121,61 @@ class ConfiguracionActivity : AppCompatActivity() {
                     progress: Int,
                     fromUser: Boolean
                 ) {
+
+                    val porcentaje =
+                        calcularPorcentaje(progress)
+
                     txtPorcentajeLetra.text =
-                        "Tamaño de letra: ${calcularPorcentaje(progress)}%"
+                        "Tamaño de letra: $porcentaje%"
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {
                 }
 
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
+
+                    val valor =
+                        seekBar?.progress ?: 10
+
+                    val porcentaje =
+                        calcularPorcentaje(valor)
+
+                    Toast.makeText(
+                        this@ConfiguracionActivity,
+                        "Tamaño: $porcentaje%",
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    if (ttsListo) {
+                        textToSpeech.speak(
+                            "Tamaño de letra ajustado a $porcentaje por ciento",
+                            TextToSpeech.QUEUE_FLUSH,
+                            null,
+                            "tamanoLetra"
+                        )
+                    }
                 }
             }
         )
+
+        switchContraste.setOnCheckedChangeListener { _, isChecked ->
+
+            if (ttsListo) {
+
+                val mensaje = if (isChecked) {
+                    "Alto contraste activado"
+                } else {
+                    "Alto contraste desactivado"
+                }
+
+                textToSpeech.speak(
+                    mensaje,
+                    TextToSpeech.QUEUE_FLUSH,
+                    null,
+                    "contraste"
+                )
+            }
+        }
 
         // Guardar configuración
         btnGuardarConfiguracion.setOnClickListener {
@@ -106,9 +190,18 @@ class ConfiguracionActivity : AppCompatActivity() {
                 seekTamanoLetra.progress
 
             preferencias.edit()
-                .putInt("velocidad", velocidadSeleccionada)
-                .putBoolean("contraste", contrasteSeleccionado)
-                .putInt("tamanoLetra", tamanoLetraSeleccionado)
+                .putInt(
+                    "velocidad",
+                    velocidadSeleccionada
+                )
+                .putBoolean(
+                    "contraste",
+                    contrasteSeleccionado
+                )
+                .putInt(
+                    "tamanoLetra",
+                    tamanoLetraSeleccionado
+                )
                 .apply()
 
             Toast.makeText(
