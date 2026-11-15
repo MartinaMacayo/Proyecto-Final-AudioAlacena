@@ -29,6 +29,17 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
+import android.app.Activity
+import android.app.AlertDialog
+import android.speech.RecognizerIntent
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import com.tritech.audioalacena.data.Producto
+
+import androidx.lifecycle.lifecycleScope
+import com.tritech.audioalacena.data.AppDatabase
+import kotlinx.coroutines.launch
+
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -42,6 +53,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var btnConfiguracion: Button
 
     private var fotoUri: Uri? = null
+    private var productoEnRevision: Producto? = null
+    private var textoOcrEnRevision: String? = null
 
     private val solicitarPermisoCamara =
         registerForActivityResult(
@@ -64,6 +77,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
             } else {
                 anunciarResultado("No se pudo capturar la imagen")
+            }
+        }
+
+    private val reconocimientoVoz =
+        registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { resultado ->
+
+            if (resultado.resultCode == Activity.RESULT_OK) {
+
+                val datos = resultado.data
+                val resultados = datos?.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS
+                )
+
+                val nombreDictado = resultados?.firstOrNull()
+
+                if (!nombreDictado.isNullOrBlank()) {
+                    confirmarNombreDictado(nombreDictado)
+                } else {
+                    anunciarResultado("No se pudo reconocer el nombre. Intente nuevamente.")
+                }
+
+            } else {
+                anunciarResultado("No se recibió ningún nombre.")
             }
         }
 
@@ -189,8 +227,128 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun iniciarEdicionPorVoz() {
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                "es-AR"
+            )
+
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "Diga el nombre correcto del producto"
+            )
+        }
+
+        reconocimientoVoz.launch(intent)
+    }
 
 
+    private fun confirmarNombreDictado(nombreDictado: String) {
+
+        val mensaje = "¿El nombre del producto es $nombreDictado?"
+
+        val dialogo = AlertDialog.Builder(this)
+            .setTitle("Confirmar nombre")
+            .setMessage(mensaje)
+            .setPositiveButton("Confirmar") { _, _ ->
+                if (::textToSpeech.isInitialized) {
+                    textToSpeech.stop()
+                }
+                mostrarRevisionProducto(nombreDictado)
+            }
+            .setNegativeButton("Volver a dictar") { _, _ ->
+                if (::textToSpeech.isInitialized) {
+                    textToSpeech.stop()
+                }
+                iniciarEdicionPorVoz()
+            }
+            .create()
+
+        dialogo.setOnShowListener {
+            val accessibilityManager =
+                getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+
+            if (accessibilityManager.isTouchExplorationEnabled) {
+                dialogo.window?.decorView?.announceForAccessibility(mensaje)
+            } else {
+                hablar(mensaje)
+            }
+        }
+
+        dialogo.show()
+    }
+
+    private fun mostrarRevisionProducto(nombre: String) {
+
+        val mensaje = "Revisar producto. " +
+                "Nombre del producto: $nombre. " +
+                "Fecha de vencimiento: pendiente de revisión. " +
+                "¿Los datos son correctos? Puede confirmar o corregir el nombre por voz."
+
+        val dialogo = AlertDialog.Builder(this)
+            .setTitle("Revisar producto")
+            .setMessage(
+                "Nombre del producto: $nombre\n\n" +
+                        "Fecha de vencimiento: pendiente de revisión.\n\n" +
+                        "¿Los datos son correctos?"
+            )
+            .setPositiveButton("Confirmar") { _, _ ->
+
+                val producto = Producto(
+                    nombre = nombre,
+                    fechaVencimiento = null,
+                    cantidad = 1,
+                    textoOcrCrudo = textoOcrEnRevision,
+                    requiereRevision = true
+                )
+
+                lifecycleScope.launch {
+                    try {
+                        val db = AppDatabase.getDatabase(this@MainActivity)
+                        db.productoDao().insertarProducto(producto)
+
+                        productoEnRevision = producto
+
+                        anunciarResultado(
+                            "Producto guardado correctamente en el inventario."
+                        )
+
+                    } catch (e: Exception) {
+                        anunciarResultado("No se pudo guardar el producto.")
+                        Log.e("AudioAlacena", "Error al guardar producto", e)
+                    }
+                }
+            }
+            .setNegativeButton("Corregir por voz") { _, _ ->
+                if (::textToSpeech.isInitialized) {
+                    textToSpeech.stop()
+                }
+                iniciarEdicionPorVoz()
+            }
+            .setNeutralButton("Cancelar", null)
+            .create()
+
+        dialogo.setOnShowListener {
+            val accessibilityManager =
+                getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+
+            if (accessibilityManager.isTouchExplorationEnabled) {
+                dialogo.window?.decorView?.announceForAccessibility(mensaje)
+            } else {
+                hablar(mensaje)
+            }
+        }
+
+        dialogo.show()
+    }
     private fun reconocerTexto(uri: Uri) {
         try {
             val imagen = InputImage.fromFilePath(this, uri)
@@ -201,31 +359,64 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             reconocedor.process(imagen)
                 .addOnSuccessListener { resultado ->
+
                     val textoDetectado = resultado.text.trim()
+                    textoOcrEnRevision = textoDetectado
 
                     if (textoDetectado.isNotBlank()) {
-                        anunciarResultado(
-                            "Texto reconocido: $textoDetectado"
-                        )
+
+                        val nombrePropuesto = textoDetectado
+                            .lines()
+                            .firstOrNull { it.isNotBlank() }
+                            ?.trim()
+
+                        if (!nombrePropuesto.isNullOrBlank()) {
+
+                            val dialogo = AlertDialog.Builder(this)
+                                .setTitle("Producto reconocido")
+                                .setMessage(
+                                    "El texto detectado es:\n\n$textoDetectado\n\n" +
+                                            "¿Desea utilizarlo como nombre del producto?"
+                                )
+                                .setPositiveButton("Aceptar") { _, _ ->
+                                    mostrarRevisionProducto(nombrePropuesto)
+                                }
+                                .setNegativeButton("Corregir por voz") { _, _ ->
+                                    if (::textToSpeech.isInitialized) {
+                                        textToSpeech.stop()
+                                    }
+                                    iniciarEdicionPorVoz()
+                                }
+                                .create()
+
+                            dialogo.setOnShowListener {
+                                anunciarResultado(
+                                    "Producto reconocido. El texto detectado es: " +
+                                            "$textoDetectado. ¿Desea utilizarlo como nombre del producto?"
+                                )
+                            }
+
+                            dialogo.show()
+
+                        } else {
+                            anunciarResultado(
+                                "No se pudo identificar el nombre del producto"
+                            )
+                        }
+
                     } else {
-                        anunciarResultado(
-                            "No se encontró texto en la imagen"
-                        )
+                        anunciarResultado("No se encontró texto en la imagen")
                     }
                 }
                 .addOnFailureListener {
-                    anunciarResultado(
-                        "No se pudo reconocer el texto"
-                    )
+                    anunciarResultado("No se pudo reconocer el texto")
                 }
                 .addOnCompleteListener {
                     reconocedor.close()
                 }
 
         } catch (e: Exception) {
-            anunciarResultado(
-                "No se pudo procesar la fotografía"
-            )
+            anunciarResultado("No se pudo procesar la fotografía")
         }
     }
 
@@ -314,13 +505,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (::textToSpeech.isInitialized) {
             aplicarVelocidadVoz()
-
-            textToSpeech.speak(
-                "Volviendo al Menú principal",
-                TextToSpeech.QUEUE_FLUSH,
-                null,
-                "menuPrincipal"
-            )
         }
     }
 

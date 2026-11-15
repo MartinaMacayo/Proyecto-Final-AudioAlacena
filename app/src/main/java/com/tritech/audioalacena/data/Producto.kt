@@ -8,7 +8,7 @@ data class Producto(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
     val nombre: String,
-    val fechaVencimiento: Long,
+    val fechaVencimiento: Long? = null,
     val cantidad: Int = 1,
     val textoOcrCrudo: String? = null,
     val requiereRevision: Boolean = false

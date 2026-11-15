@@ -1,14 +1,16 @@
+
 package com.tritech.audioalacena
 
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
-import android.util.Log
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.tritech.audioalacena.data.AppDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
@@ -58,16 +60,31 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 txtListaInventario.text = "El inventario está vacío."
                 hablar("El inventario está vacío.")
             } else {
-                // Formateamos la lista para que se vea prolija en pantalla
-                val textoInventario = listaProductos.joinToString(separator = "\n\n") { producto ->
-                    "📦 ${producto.nombre}\nCantidad: ${producto.cantidad}\nVencimiento: ${producto.textoOcrCrudo}"
+
+                // Formateamos la lista para mostrarla en pantalla
+                val textoInventario = listaProductos.joinToString(
+                    separator = "\n\n"
+                ) { producto ->
+
+                    val vencimiento = producto.fechaVencimiento?.let {
+                        SimpleDateFormat(
+                            "dd/MM/yyyy",
+                            Locale("es", "AR")
+                        ).format(Date(it))
+                    } ?: "Pendiente de revisión"
+
+                    "📦 ${producto.nombre}\n" +
+                            "Cantidad: ${producto.cantidad}\n" +
+                            "Vencimiento: $vencimiento"
                 }
+
                 txtListaInventario.text = textoInventario
 
-                // Formateamos un texto fluido para que lo lea la voz
+                // Formateamos un texto fluido para la lectura por voz
                 val detalleAudio = listaProductos.joinToString(", ") { producto ->
                     "${producto.cantidad} unidades de ${producto.nombre}"
                 }
+
                 hablar("Tienes los siguientes productos: $detalleAudio")
             }
         }
