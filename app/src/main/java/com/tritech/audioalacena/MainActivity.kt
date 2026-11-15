@@ -71,26 +71,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // --- PRUEBA TEMPORAL DE ROOM ---
-        /*val db = AppDatabase.getDatabase(this)
-        val dao = db.productoDao()
-
-        lifecycleScope.launch {
-            val productoPrueba = Producto(
-                nombre = "Leche Descremada",
-                fechaVencimiento = System.currentTimeMillis() + 604800000L,
-                cantidad = 2,
-                textoOcrCrudo = "VTO 21/11/26",
-                requiereRevision = false
-            )
-            dao.insertarProducto(productoPrueba)
-
-            dao.obtenerTodosLosProductos().collect { lista ->
-                Log.d("PRUEBA_ROOM", "Productos guardados (${lista.size}): $lista")
-            }
-        }
-        */
-        // -------------------------------
 
         // Relacionamos los controles del XML
         contenedorPrincipal = findViewById(R.id.contenedorPrincipal)

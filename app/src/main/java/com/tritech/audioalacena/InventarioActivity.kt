@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+import com.tritech.audioalacena.data.Producto
+
 class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var textToSpeech: TextToSpeech
@@ -47,12 +49,15 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun cargarInventario() {
+   private fun cargarInventario() {
         val db = AppDatabase.getDatabase(this)
         val dao = db.productoDao()
 
         lifecycleScope.launch {
             val listaProductos = dao.obtenerTodosLosProductos().first()
+
+            //Pausa para que al volver a ingresar al inventario no se tilde el lector de pantalla
+            kotlinx.coroutines.delay(300)
 
             if (listaProductos.isEmpty()) {
                 txtListaInventario.text = "El inventario está vacío."
@@ -72,6 +77,8 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
+
+
 
     override fun onDestroy() {
         if (::textToSpeech.isInitialized) {
