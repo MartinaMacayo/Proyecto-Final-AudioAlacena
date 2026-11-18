@@ -68,19 +68,21 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun hablar(mensaje: String) {
+    private fun hablar(mensaje: String, limpiarFila: Boolean = true) {
         // Validación de accesibilidad para no pisar el audio de TalkBack
         val accessibilityManager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
         if (accessibilityManager.isTouchExplorationEnabled) {
             rvInventario.announceForAccessibility(mensaje)
         } else {
             if (::textToSpeech.isInitialized) {
-                textToSpeech.speak(mensaje, TextToSpeech.QUEUE_FLUSH, null, "inventario_audio")
+                // Si limpiarFila es true, pisa el audio (FLUSH). Si es false, lo pone en la fila (ADD).
+                val modo = if (limpiarFila) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                textToSpeech.speak(mensaje, modo, null, "inventario_audio")
             }
         }
     }
 
-    private fun cargarInventario() {
+    private fun cargarInventario(LeerListaEnVozAlta: Boolean = true) {
         val db = AppDatabase.getDatabase(this)
 
         lifecycleScope.launch {
@@ -91,7 +93,7 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             if (listaProductos.isEmpty()) {
                 adaptador.actualizarLista(emptyList())
-                hablar("El inventario está vacío.")
+                if (LeerListaEnVozAlta)hablar("El inventario está vacío.")
             } else {
                 // Le pasamos la lista al adaptador para que dibuje las tarjetas
                 adaptador.actualizarLista(listaProductos)
@@ -99,7 +101,7 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val detalleAudio = listaProductos.joinToString(", ") {
                     "${it.cantidad} unidades de ${it.nombre}"
                 }
-                hablar("Tienes los siguientes productos: $detalleAudio")
+                if(LeerListaEnVozAlta)hablar("Tienes los siguientes productos: $detalleAudio")
             }
         }
     }
@@ -121,7 +123,13 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .setNeutralButton("Cancelar", null)
             .create()
 
-        dialogo.setOnShowListener { hablar(mensaje) }
+            dialogo.setOnShowListener {
+                val accessibilityManager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+                // Si TalkBack NO está activo, lo leemos nosotros. Si está activo, Android lo lee solo.
+                if (!accessibilityManager.isTouchExplorationEnabled) {
+                    hablar(mensaje)
+                }
+            }
         dialogo.show()
     }
 
@@ -144,7 +152,7 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 db.productoDao().actualizarProducto(productoActualizado) // Llamada al @Update
 
                 hablar("Producto actualizado a $nuevoNombre")
-                cargarInventario() // Recargamos la lista visual
+                cargarInventario(false) // Refresca la lista sin leerla toda de nuevo
             }
         }
     }
@@ -155,7 +163,7 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             db.productoDao().eliminarProducto(producto) // Llamada al @Delete
 
             hablar("Producto eliminado")
-            cargarInventario() // Recargamos la lista visual
+            cargarInventario(false) // Refresca la lista sin leerla toda de nuevo
         }
     }
 
