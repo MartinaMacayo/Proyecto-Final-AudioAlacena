@@ -17,6 +17,9 @@ import com.tritech.audioalacena.data.Producto
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 
 class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -27,6 +30,9 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     // Variable para recordar qué producto estamos editando temporalmente
     private var productoAEditar: Producto? = null
 
+    private enum class CampoAEditar { NOMBRE, CANTIDAD, FECHA }
+    private var campoActual: CampoAEditar? = null
+
     // Lanzador del micrófono (igual al de MainActivity)
     private val reconocimientoVoz = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -34,10 +40,10 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (resultado.resultCode == Activity.RESULT_OK) {
             val datos = resultado.data
             val resultados = datos?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val nombreDictado = resultados?.firstOrNull()
+            val textoDictado = resultados?.firstOrNull()
 
-            if (!nombreDictado.isNullOrBlank() && productoAEditar != null) {
-                confirmarYActualizarProducto(nombreDictado)
+            if (!textoDictado.isNullOrBlank() && productoAEditar != null) {
+                procesarDictado(textoDictado)
             }
         }
     }
@@ -97,64 +103,177 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 // Le pasamos la lista al adaptador para que dibuje las tarjetas
                 adaptador.actualizarLista(listaProductos)
+                val total = listaProductos.size
+                val palabra = if(total == 1) "producto" else "productos"
 
                 val detalleAudio = listaProductos.joinToString(", ") {
                     "${it.cantidad} unidades de ${it.nombre}"
                 }
-                if(LeerListaEnVozAlta)hablar("Tienes los siguientes productos: $detalleAudio")
+                if(LeerListaEnVozAlta){
+                    hablar("Tienes $total $palabra en tu inventario: $detalleAudio")
+                }
             }
         }
     }
 
     // Menú que se abre al tocar un producto de la lista
     private fun mostrarMenuOpciones(producto: Producto) {
-        val mensaje = "Opciones. ¿Desea editar el nombre por voz o eliminar el producto?"
+        val opciones = arrayOf(
+            "Editar nombre por voz",
+            "Editar cantidad por voz",
+            "Editar fecha de vencimiento por voz",
+            "Eliminar producto"
+        )
 
         val dialogo = AlertDialog.Builder(this)
             .setTitle("Opciones: ${producto.nombre}")
-            .setMessage("¿Qué desea hacer con este producto?")
-            .setPositiveButton("Editar por voz") { _, _ ->
+            .setItems(opciones) { _, indice ->
                 productoAEditar = producto
-                iniciarEdicionPorVoz()
-            }
-            .setNegativeButton("Eliminar") { _, _ ->
-                eliminarProducto(producto)
-            }
-            .setNeutralButton("Cancelar", null)
-            .create()
-
-            dialogo.setOnShowListener {
-                val accessibilityManager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
-                // Si TalkBack NO está activo, lo leemos nosotros. Si está activo, Android lo lee solo.
-                if (!accessibilityManager.isTouchExplorationEnabled) {
-                    hablar(mensaje)
+                when (indice) {
+                    0 -> {
+                        campoActual = CampoAEditar.NOMBRE
+                        iniciarEdicionPorVoz("Diga el nuevo nombre del producto")
+                    }
+                    1 -> {
+                        campoActual = CampoAEditar.CANTIDAD
+                        iniciarEdicionPorVoz("Diga la nueva cantidad")
+                    }
+                    2 -> {
+                        campoActual = CampoAEditar.FECHA
+                        iniciarEdicionPorVoz("Diga la fecha de vencimiento, por ejemplo: 15 de diciembre de 2026")
+                    }
+                    3 -> eliminarProducto(producto)
                 }
             }
+            .setNegativeButton("Cancelar", null)
+            .create()
+
+        dialogo.setOnShowListener {
+            val accessibilityManager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+            if (!accessibilityManager.isTouchExplorationEnabled) {
+                hablar("Opciones para ${producto.nombre}. Elija editar nombre, cantidad, fecha de vencimiento o eliminar.")
+            }
+        }
         dialogo.show()
     }
 
-    private fun iniciarEdicionPorVoz() {
+    private fun iniciarEdicionPorVoz(mensajePrompt: String) {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Diga el nuevo nombre del producto")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, mensajePrompt)
         }
         reconocimientoVoz.launch(intent)
     }
 
-    private fun confirmarYActualizarProducto(nuevoNombre: String) {
-        productoAEditar?.let { productoViejo ->
-            // Usamos .copy() para mantener el ID y vencimiento, pero cambiarle el nombre
-            val productoActualizado = productoViejo.copy(nombre = nuevoNombre)
+    private fun procesarDictado(textoDictado: String) {
+        val productoViejo = productoAEditar ?: return
 
-            lifecycleScope.launch {
-                val db = AppDatabase.getDatabase(this@InventarioActivity)
-                db.productoDao().actualizarProducto(productoActualizado) // Llamada al @Update
+        when (campoActual) {
+            CampoAEditar.NOMBRE -> {
+                val actualizado = productoViejo.copy(nombre = textoDictado)
+                guardarCambios(actualizado, "Nombre actualizado a $textoDictado")
+            }
 
-                hablar("Producto actualizado a $nuevoNombre")
-                cargarInventario(false) // Refresca la lista sin leerla toda de nuevo
+            CampoAEditar.CANTIDAD -> {
+                val nuevaCantidad = interpretarCantidad(textoDictado)
+                if (nuevaCantidad != null && nuevaCantidad > 0) {
+                    val actualizado = productoViejo.copy(cantidad = nuevaCantidad)
+                    guardarCambios(actualizado, "Cantidad actualizada a $nuevaCantidad")
+                } else {
+                    hablar("No entendí la cantidad. Por favor, diga un número válido.")
+                }
+            }
+
+            CampoAEditar.FECHA -> {
+                val nuevaFecha = interpretarFecha(textoDictado)
+                if (nuevaFecha != null) {
+                    val fechaFormateada = SimpleDateFormat("dd/MM/yyyy", Locale("es", "AR")).format(Date(nuevaFecha))
+                    val actualizado = productoViejo.copy(
+                        fechaVencimiento = nuevaFecha,
+                        requiereRevision = false
+                    )
+                    guardarCambios(actualizado, "Fecha de vencimiento actualizada al $fechaFormateada")
+                } else {
+                    hablar("No entendí la fecha. Pruebe diciendo por ejemplo: 15 de diciembre de 2026.")
+                }
+            }
+
+            null -> {}
+        }
+    }
+
+    private fun guardarCambios(productoActualizado: Producto, mensajeConfirmacion: String) {
+        lifecycleScope.launch {
+            val db = AppDatabase.getDatabase(this@InventarioActivity)
+            db.productoDao().actualizarProducto(productoActualizado)
+
+            hablar(mensajeConfirmacion)
+            cargarInventario(false)
+        }
+    }
+
+    private fun interpretarCantidad(texto: String): Int? {
+        val textoLimpio = texto.lowercase(Locale("es", "AR")).trim()
+
+        // 1. Si Google devolvió dígitos (ej: "3" o "3 unidades"), extraemos el número
+        val digito = Regex("\\d+").find(textoLimpio)?.value?.toIntOrNull()
+        if (digito != null) return digito
+
+        // 2. Por si Google devolvió el número escrito en letras
+        val letras = mapOf(
+            "uno" to 1, "una" to 1, "dos" to 2, "tres" to 3, "cuatro" to 4,
+            "cinco" to 5, "seis" to 6, "siete" to 7, "ocho" to 8, "nueve" to 9, "diez" to 10
+        )
+        return letras.entries.firstOrNull { textoLimpio.contains(it.key) }?.value
+    }
+
+    private fun interpretarFecha(texto: String): Long? {
+        val textoLimpio = texto.lowercase(Locale("es", "AR"))
+            .replace("del ", "")
+            .replace("de ", "")
+            .trim()
+
+        val meses = mapOf(
+            "enero" to 0, "febrero" to 1, "marzo" to 2, "abril" to 3,
+            "mayo" to 4, "junio" to 5, "julio" to 6, "agosto" to 7,
+            "septiembre" to 8, "setiembre" to 8, "octubre" to 9,
+            "noviembre" to 10, "diciembre" to 11
+        )
+
+        val calendario = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+
+        // Caso 1: Formato numérico (ej: "15/12/2026" o "15-12-26")
+        val regexNumerico = Regex("(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})")
+        regexNumerico.find(textoLimpio)?.let { match ->
+            val dia = match.groupValues[1].toInt()
+            val mes = match.groupValues[2].toInt() - 1
+            var anio = match.groupValues[3].toInt()
+            if (anio < 100) anio += 2000
+
+            if (dia in 1..31 && mes in 0..11) {
+                calendario.set(anio, mes, dia)
+                return calendario.timeInMillis
             }
         }
+
+        // Caso 2: Mes dictado en palabras (ej: "15 diciembre 2026" o "julio 2028")
+        val mesEncontrado = meses.entries.firstOrNull { textoLimpio.contains(it.key) }
+        if (mesEncontrado != null) {
+            val numeros = Regex("\\d+").findAll(textoLimpio).map { it.value.toInt() }.toList()
+            val anio = numeros.firstOrNull { it >= 2024 } ?: calendario.get(Calendar.YEAR)
+            val dia = numeros.firstOrNull { it in 1..31 } ?: 1
+
+            calendario.set(anio, mesEncontrado.value, dia)
+            return calendario.timeInMillis
+        }
+
+        return null
     }
 
     private fun eliminarProducto(producto: Producto) {
