@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.accessibility.AccessibilityManager
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -25,6 +26,8 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var textToSpeech: TextToSpeech
     private lateinit var rvInventario: RecyclerView
+
+    private lateinit var txtCantidadTotal: TextView
     private lateinit var adaptador: ProductoAdapter
 
     // Variable para recordar qué producto estamos editando temporalmente
@@ -53,6 +56,7 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setContentView(R.layout.activity_inventario)
 
         // 1. Configuramos la lista interactiva
+        txtCantidadTotal = findViewById(R.id.txtCantidadTotal)
         rvInventario = findViewById(R.id.rvInventario)
         rvInventario.layoutManager = LinearLayoutManager(this)
 
@@ -98,13 +102,16 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             kotlinx.coroutines.delay(300)
 
             if (listaProductos.isEmpty()) {
+                txtCantidadTotal.text = "Total de productos: 0"
                 adaptador.actualizarLista(emptyList())
                 if (LeerListaEnVozAlta)hablar("El inventario está vacío.")
             } else {
                 // Le pasamos la lista al adaptador para que dibuje las tarjetas
+
                 adaptador.actualizarLista(listaProductos)
                 val total = listaProductos.size
                 val palabra = if(total == 1) "producto" else "productos"
+                txtCantidadTotal.text = "Total: $total $palabra"
 
                 val detalleAudio = listaProductos.joinToString(", ") {
                     "${it.cantidad} unidades de ${it.nombre}"
@@ -132,11 +139,11 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 when (indice) {
                     0 -> {
                         campoActual = CampoAEditar.NOMBRE
-                        iniciarEdicionPorVoz("Diga el nuevo nombre del producto")
+                        iniciarEdicionPorVoz("Editar nombre. Diga el nuevo nombre del producto")
                     }
                     1 -> {
                         campoActual = CampoAEditar.CANTIDAD
-                        iniciarEdicionPorVoz("Diga la nueva cantidad")
+                        iniciarEdicionPorVoz("Editar cantidad. Diga la nueva cantidad")
                     }
                     2 -> {
                         campoActual = CampoAEditar.FECHA
@@ -163,7 +170,26 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
             putExtra(RecognizerIntent.EXTRA_PROMPT, mensajePrompt)
         }
-        reconocimientoVoz.launch(intent)
+
+        val accessibilityManager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+
+        if (!accessibilityManager.isTouchExplorationEnabled && ::textToSpeech.isInitialized) {
+            // 1. Corta cualquier audio anterior (QUEUE_FLUSH) y anuncia la opción elegida
+            hablar(mensajePrompt)
+
+            // 2. Espera a que termine de hablar antes de abrir el micrófono
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(300) // Pequeño margen para que el TTS arranque a hablar
+                while (textToSpeech.isSpeaking) {
+                    kotlinx.coroutines.delay(150) // Revisa cada 150ms si sigue hablando
+                }
+                kotlinx.coroutines.delay(250) // Pausa breve de silencio antes del "bip" de Google
+                reconocimientoVoz.launch(intent)
+            }
+        } else {
+            // Con TalkBack activado lo lanzamos directo
+            reconocimientoVoz.launch(intent)
+        }
     }
 
     private fun procesarDictado(textoDictado: String) {

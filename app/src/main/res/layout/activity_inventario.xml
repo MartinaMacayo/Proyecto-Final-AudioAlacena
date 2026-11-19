@@ -15,6 +15,15 @@
         android:layout_marginBottom="24dp"
         android:gravity="center_horizontal"/>
 
+    <TextView
+        android:id="@+id/txtCantidadTotal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Total de productos: 0"
+        android:textSize="18sp"
+        android:gravity="center_horizontal"
+        android:layout_marginBottom="16dp" />
+
     <!-- Acá entra la nueva lista interactiva -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvInventario"
