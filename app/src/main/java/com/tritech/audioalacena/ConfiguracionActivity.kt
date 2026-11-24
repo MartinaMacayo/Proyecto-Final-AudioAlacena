@@ -9,6 +9,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
+import android.graphics.Color
+import android.widget.LinearLayout
 
 class ConfiguracionActivity : AppCompatActivity() {
 
@@ -130,6 +132,27 @@ class ConfiguracionActivity : AppCompatActivity() {
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                }
+
+                private fun aplicarContraste() {
+
+                    val preferencias =
+                        getSharedPreferences("configuracion", MODE_PRIVATE)
+
+                    val contrasteActivado =
+                        preferencias.getBoolean("contraste", false)
+
+                    val contenedor =
+                        findViewById<LinearLayout>(R.id.contenedorConfiguracion)
+
+                    if (contrasteActivado) {
+
+                        contenedor.setBackgroundColor(Color.BLACK)
+
+                    } else {
+
+                        contenedor.setBackgroundColor(Color.WHITE)
+                    }
                 }
 
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
