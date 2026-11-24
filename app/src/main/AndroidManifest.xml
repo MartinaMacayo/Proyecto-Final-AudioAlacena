@@ -43,6 +43,8 @@
 
         </provider>
 
+        <activity android:name=".InventarioActivity" android:exported="false" />
+
     </application>
 
 </manifest>
