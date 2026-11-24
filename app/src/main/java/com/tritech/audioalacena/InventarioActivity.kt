@@ -21,6 +21,11 @@ import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
+import java.util.Locale
+import android.graphics.Color
+import android.widget.LinearLayout
+
+import com.tritech.audioalacena.data.Producto
 
 class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -51,6 +56,10 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private lateinit var contenedorInventario: LinearLayout
+    private lateinit var txtTituloInventario: TextView
+
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_inventario)
@@ -60,6 +69,13 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         rvInventario = findViewById(R.id.rvInventario)
         rvInventario.layoutManager = LinearLayoutManager(this)
 
+        contenedorInventario = findViewById(R.id.contenedorInventario)
+
+        txtTituloInventario = findViewById(R.id.txtTituloInventario)
+
+        aplicarContraste()
+
+        // Inicializamos el sintetizador de voz
         // 2. Inicializamos el adaptador y definimos qué pasa al tocar un producto
         adaptador = ProductoAdapter(emptyList()) { productoSeleccionado ->
             mostrarMenuOpciones(productoSeleccionado)
@@ -229,6 +245,31 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun aplicarContraste() {
+
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val contrasteActivado =
+            preferencias.getBoolean("contraste", false)
+
+        if (contrasteActivado) {
+
+            contenedorInventario.setBackgroundColor(Color.BLACK)
+            txtTituloInventario.setTextColor(Color.WHITE)
+            txtListaInventario.setTextColor(Color.WHITE)
+
+        } else {
+
+            contenedorInventario.setBackgroundColor(Color.WHITE)
+            txtTituloInventario.setTextColor(Color.BLACK)
+            txtListaInventario.setTextColor(Color.BLACK)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        aplicarContraste()
     private fun guardarCambios(productoActualizado: Producto, mensajeConfirmacion: String) {
         lifecycleScope.launch {
             val db = AppDatabase.getDatabase(this@InventarioActivity)

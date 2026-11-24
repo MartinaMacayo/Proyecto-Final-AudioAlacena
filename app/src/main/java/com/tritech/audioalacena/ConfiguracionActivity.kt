@@ -1,8 +1,10 @@
 package com.tritech.audioalacena
 
+import android.graphics.Color
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -75,6 +77,9 @@ class ConfiguracionActivity : AppCompatActivity() {
         txtPorcentajeLetra.text =
             "Tamaño de letra: ${calcularPorcentaje(tamanoLetraGuardado)}%"
 
+        // Aplicar contraste al abrir la pantalla
+        aplicarContraste()
+
         // Barra de velocidad de voz
         seekVelocidad.setOnSeekBarChangeListener(
             object : SeekBar.OnSeekBarChangeListener {
@@ -84,7 +89,6 @@ class ConfiguracionActivity : AppCompatActivity() {
                     progress: Int,
                     fromUser: Boolean
                 ) {
-                    // No hace nada mientras se mueve
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {
@@ -92,7 +96,8 @@ class ConfiguracionActivity : AppCompatActivity() {
 
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
 
-                    val valor = seekBar?.progress ?: 10
+                    val valor =
+                        seekBar?.progress ?: 10
 
                     if (ttsListo) {
 
@@ -147,6 +152,7 @@ class ConfiguracionActivity : AppCompatActivity() {
                     ).show()
 
                     if (ttsListo) {
+
                         textToSpeech.speak(
                             "Tamaño de letra ajustado a $porcentaje por ciento",
                             TextToSpeech.QUEUE_FLUSH,
@@ -158,15 +164,17 @@ class ConfiguracionActivity : AppCompatActivity() {
             }
         )
 
+        // Aviso por voz al cambiar contraste
         switchContraste.setOnCheckedChangeListener { _, isChecked ->
 
             if (ttsListo) {
 
-                val mensaje = if (isChecked) {
-                    "Alto contraste activado"
-                } else {
-                    "Alto contraste desactivado"
-                }
+                val mensaje =
+                    if (isChecked) {
+                        "Alto contraste activado"
+                    } else {
+                        "Alto contraste desactivado"
+                    }
 
                 textToSpeech.speak(
                     mensaje,
@@ -204,6 +212,9 @@ class ConfiguracionActivity : AppCompatActivity() {
                 )
                 .apply()
 
+            // Aplicar contraste inmediatamente
+            aplicarContraste()
+
             Toast.makeText(
                 this,
                 "Configuración guardada",
@@ -232,13 +243,59 @@ class ConfiguracionActivity : AppCompatActivity() {
         }
     }
 
+    private fun aplicarContraste() {
+
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val contrasteActivado =
+            preferencias.getBoolean("contraste", false)
+
+        val contenedor =
+            findViewById<LinearLayout>(R.id.contenedorConfiguracion)
+
+        val txtTitulo =
+            findViewById<TextView>(R.id.txtTituloConfiguracion)
+
+        val txtVelocidad =
+            findViewById<TextView>(R.id.txtVelocidadVoz)
+
+        if (contrasteActivado) {
+
+            contenedor.setBackgroundColor(Color.BLACK)
+
+            txtTitulo.setTextColor(Color.WHITE)
+            txtVelocidad.setTextColor(Color.WHITE)
+            txtPorcentajeLetra.setTextColor(Color.WHITE)
+            switchContraste.setTextColor(Color.WHITE)
+
+        } else {
+
+            contenedor.setBackgroundColor(Color.WHITE)
+
+            txtTitulo.setTextColor(Color.BLACK)
+            txtVelocidad.setTextColor(Color.BLACK)
+            txtPorcentajeLetra.setTextColor(Color.BLACK)
+            switchContraste.setTextColor(Color.BLACK)
+        }
+    }
+
     private fun calcularPorcentaje(progress: Int): Int {
         return 100 + (progress - 10) * 5
     }
 
+    override fun onResume() {
+        super.onResume()
+        aplicarContraste()
+    }
+
     override fun onDestroy() {
-        textToSpeech.stop()
-        textToSpeech.shutdown()
+
+        if (::textToSpeech.isInitialized) {
+            textToSpeech.stop()
+            textToSpeech.shutdown()
+        }
+
         super.onDestroy()
     }
 }
