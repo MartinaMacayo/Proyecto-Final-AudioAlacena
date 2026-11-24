@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.graphics.Color
+import android.widget.LinearLayout
 
 import com.tritech.audioalacena.data.Producto
 
@@ -20,12 +22,22 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var textToSpeech: TextToSpeech
     private lateinit var txtListaInventario: TextView
 
+    private lateinit var contenedorInventario: LinearLayout
+    private lateinit var txtTituloInventario: TextView
+
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_inventario)
 
         // Relacionamos el TextView del XML
         txtListaInventario = findViewById(R.id.txtListaInventario)
+
+        contenedorInventario = findViewById(R.id.contenedorInventario)
+
+        txtTituloInventario = findViewById(R.id.txtTituloInventario)
+
+        aplicarContraste()
 
         // Inicializamos el sintetizador de voz
         textToSpeech = TextToSpeech(this, this)
@@ -95,7 +107,32 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun aplicarContraste() {
 
+        val preferencias =
+            getSharedPreferences("configuracion", MODE_PRIVATE)
+
+        val contrasteActivado =
+            preferencias.getBoolean("contraste", false)
+
+        if (contrasteActivado) {
+
+            contenedorInventario.setBackgroundColor(Color.BLACK)
+            txtTituloInventario.setTextColor(Color.WHITE)
+            txtListaInventario.setTextColor(Color.WHITE)
+
+        } else {
+
+            contenedorInventario.setBackgroundColor(Color.WHITE)
+            txtTituloInventario.setTextColor(Color.BLACK)
+            txtListaInventario.setTextColor(Color.BLACK)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        aplicarContraste()
+    }
 
     override fun onDestroy() {
         if (::textToSpeech.isInitialized) {
