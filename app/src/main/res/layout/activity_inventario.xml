@@ -10,7 +10,6 @@
     <TextView
         android:id="@+id/txtTituloInventario"
         android:layout_width="wrap_content"
-        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Inventario de Productos"
         android:textSize="24sp"

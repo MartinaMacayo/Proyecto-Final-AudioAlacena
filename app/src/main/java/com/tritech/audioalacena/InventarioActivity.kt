@@ -21,11 +21,9 @@ import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 import android.graphics.Color
 import android.widget.LinearLayout
 
-import com.tritech.audioalacena.data.Producto
 
 class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -257,19 +255,20 @@ class InventarioActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             contenedorInventario.setBackgroundColor(Color.BLACK)
             txtTituloInventario.setTextColor(Color.WHITE)
-            txtListaInventario.setTextColor(Color.WHITE)
+            txtCantidadTotal.setTextColor(Color.WHITE)
 
         } else {
 
             contenedorInventario.setBackgroundColor(Color.WHITE)
             txtTituloInventario.setTextColor(Color.BLACK)
-            txtListaInventario.setTextColor(Color.BLACK)
+            txtCantidadTotal.setTextColor(Color.BLACK)
         }
     }
 
     override fun onResume() {
         super.onResume()
         aplicarContraste()
+    }
     private fun guardarCambios(productoActualizado: Producto, mensajeConfirmacion: String) {
         lifecycleScope.launch {
             val db = AppDatabase.getDatabase(this@InventarioActivity)
