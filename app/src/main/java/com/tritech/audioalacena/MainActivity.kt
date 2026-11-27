@@ -56,6 +56,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var productoEnRevision: Producto? = null
     private var textoOcrEnRevision: String? = null
 
+    private var fechaDetectadaEnRevision: Long? = null
+    private enum class ModoCaptura { NOMBRE, VENCIMIENTO }
+    private var modoCamara = ModoCaptura.NOMBRE
+    private var modoVoz = ModoCaptura.NOMBRE
+    private var nombreEnRevision: String? = null
+
     private val solicitarPermisoCamara =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -86,22 +92,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ) { resultado ->
 
             if (resultado.resultCode == Activity.RESULT_OK) {
-
                 val datos = resultado.data
-                val resultados = datos?.getStringArrayListExtra(
-                    RecognizerIntent.EXTRA_RESULTS
-                )
+                val resultados = datos?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                val textoDictado = resultados?.firstOrNull()
 
-                val nombreDictado = resultados?.firstOrNull()
-
-                if (!nombreDictado.isNullOrBlank()) {
-                    confirmarNombreDictado(nombreDictado)
+                if (!textoDictado.isNullOrBlank()) {
+                    if (modoVoz == ModoCaptura.NOMBRE) {
+                        confirmarNombreDictado(textoDictado)
+                    } else {
+                        procesarFechaDictada(textoDictado)
+                    }
                 } else {
-                    anunciarResultado("No se pudo reconocer el nombre. Intente nuevamente.")
+                    anunciarResultado("No se pudo reconocer lo dictado. Intente nuevamente.")
                 }
-
             } else {
-                anunciarResultado("No se recibió ningún nombre.")
+                anunciarResultado("No se recibió ningún audio.")
             }
         }
 
@@ -123,7 +128,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
         btnEscanear.setOnClickListener {
-            hablar("Escaneando producto. Apunte la cámara al producto y tome una foto.")
+            modoCamara = ModoCaptura.NOMBRE
+            nombreEnRevision = null
+            fechaDetectadaEnRevision = null
+            hablar("Paso uno: nombre del producto. Apunte la cámara al frente del envase, saque la foto y luego presione OK para confirmar.")
 
             if (ContextCompat.checkSelfPermission(
                     this,
@@ -207,27 +215,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun iniciarEdicionPorVoz() {
-
+    private fun iniciarEdicionPorVoz(mensajePrompt: String = "Dictar nombre por voz. Diga el nombre del producto") {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE,
-                "es-AR"
-            )
-
-            putExtra(
-                RecognizerIntent.EXTRA_PROMPT,
-                "Diga el nombre correcto del producto"
-            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, mensajePrompt)
         }
 
-        reconocimientoVoz.launch(intent)
+        val accessibilityManager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+
+        if (!accessibilityManager.isTouchExplorationEnabled && ::textToSpeech.isInitialized) {
+            hablar(mensajePrompt)
+
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(300)
+                while (textToSpeech.isSpeaking) {
+                    kotlinx.coroutines.delay(150)
+                }
+                kotlinx.coroutines.delay(250)
+                reconocimientoVoz.launch(intent)
+            }
+        } else {
+            reconocimientoVoz.launch(intent)
+        }
     }
 
 
@@ -242,13 +252,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (::textToSpeech.isInitialized) {
                     textToSpeech.stop()
                 }
-                mostrarRevisionProducto(nombreDictado)
+                nombreEnRevision = nombreDictado // <-- Guarda el nombre para no perderlo
+                pedirFechaVencimiento(nombreDictado) // <-- Pasa directo al Paso 2 (foto/voz de fecha)
             }
             .setNegativeButton("Volver a dictar") { _, _ ->
                 if (::textToSpeech.isInitialized) {
                     textToSpeech.stop()
                 }
-                iniciarEdicionPorVoz()
+                modoVoz = ModoCaptura.NOMBRE
+                iniciarEdicionPorVoz("Volver a dictar. Diga el nombre del producto")
             }
             .create()
 
@@ -266,28 +278,78 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         dialogo.show()
     }
 
+    private fun pedirFechaVencimiento(nombre: String) {
+        val mensaje = "Paso dos: fecha de vencimiento para $nombre. " +
+                "¿Desea sacar una foto de la fecha, dictarla por voz o dejarla pendiente?"
+
+        val dialogo = AlertDialog.Builder(this)
+            .setTitle("Fecha de vencimiento")
+            .setMessage("Producto: $nombre\n\n¿Cómo desea cargar la fecha de vencimiento?")
+            .setPositiveButton("Sacar foto") { _, _ ->
+                if (::textToSpeech.isInitialized) textToSpeech.stop()
+                modoCamara = ModoCaptura.VENCIMIENTO
+                hablar("Apunte de cerca a la fecha de vencimiento, saque la foto y luego presione OK para confirmar.")
+                abrirCamara()
+            }
+            .setNegativeButton("Dictar por voz") { _, _ ->
+                if (::textToSpeech.isInitialized) textToSpeech.stop()
+                modoVoz = ModoCaptura.VENCIMIENTO
+                iniciarEdicionPorVoz("Diga la fecha de vencimiento, por ejemplo: julio de 2028")
+            }
+            .setNeutralButton("Dejar pendiente") { _, _ ->
+                fechaDetectadaEnRevision = null
+                mostrarRevisionProducto(nombre)
+            }
+            .create()
+
+        dialogo.setOnShowListener {
+            val accessibilityManager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+            if (!accessibilityManager.isTouchExplorationEnabled) {
+                hablar(mensaje)
+            }
+        }
+        dialogo.show()
+    }
+
+    private fun procesarFechaDictada(textoDictado: String) {
+        val nombre = nombreEnRevision ?: "Producto sin nombre"
+        val fecha = FechaUtils.interpretarFechaDeVoz(textoDictado)
+
+        if (fecha != null) {
+            fechaDetectadaEnRevision = fecha
+            mostrarRevisionProducto(nombre)
+        } else {
+            anunciarResultado("No entendí la fecha. Pruebe diciendo por ejemplo: 15 de diciembre de 2026.")
+            pedirFechaVencimiento(nombre)
+        }
+    }
+
     private fun mostrarRevisionProducto(nombre: String) {
+        nombreEnRevision = nombre
+        val textoFecha = fechaDetectadaEnRevision?.let {
+            FechaUtils.formatearFecha(it)
+        } ?: "no detectada (pendiente de revisión)"
 
         val mensaje = "Revisar producto. " +
                 "Nombre del producto: $nombre. " +
-                "Fecha de vencimiento: pendiente de revisión. " +
+                "Fecha de vencimiento: $textoFecha. " +
                 "¿Los datos son correctos? Puede confirmar o corregir el nombre por voz."
 
         val dialogo = AlertDialog.Builder(this)
             .setTitle("Revisar producto")
             .setMessage(
                 "Nombre del producto: $nombre\n\n" +
-                        "Fecha de vencimiento: pendiente de revisión.\n\n" +
+                        "Fecha de vencimiento: $textoFecha\n\n" +
                         "¿Los datos son correctos?"
             )
             .setPositiveButton("Confirmar") { _, _ ->
 
                 val producto = Producto(
                     nombre = nombre,
-                    fechaVencimiento = null,
+                    fechaVencimiento = fechaDetectadaEnRevision,
                     cantidad = 1,
                     textoOcrCrudo = textoOcrEnRevision,
-                    requiereRevision = true
+                    requiereRevision = (fechaDetectadaEnRevision == null)
                 )
 
                 lifecycleScope.launch {
@@ -307,11 +369,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            .setNegativeButton("Corregir por voz") { _, _ ->
-                if (::textToSpeech.isInitialized) {
-                    textToSpeech.stop()
-                }
-                iniciarEdicionPorVoz()
+            .setNegativeButton("Cambiar fecha") { _, _ ->
+                if (::textToSpeech.isInitialized) textToSpeech.stop()
+                pedirFechaVencimiento(nombre)
             }
             .setNeutralButton("Cancelar", null)
             .create()
@@ -339,55 +399,73 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             reconocedor.process(imagen)
                 .addOnSuccessListener { resultado ->
-
                     val textoDetectado = resultado.text.trim()
-                    textoOcrEnRevision = textoDetectado
 
-                    if (textoDetectado.isNotBlank()) {
+                    if (modoCamara == ModoCaptura.NOMBRE) {
+                        // --- PASO 1: SOLO BUSCAMOS EL NOMBRE ---
+                        textoOcrEnRevision = textoDetectado
 
-                        val nombrePropuesto = textoDetectado
-                            .lines()
-                            .firstOrNull { it.isNotBlank() }
-                            ?.trim()
+                        if (textoDetectado.isNotBlank()) {
+                            val nombrePropuesto = resultado.textBlocks
+                                .flatMap { bloque -> bloque.lines }
+                                .filter { linea -> linea.text.count { letra -> letra.isLetter() } >= 3 }
+                                .maxByOrNull { linea -> linea.boundingBox?.height() ?: 0 }
+                                ?.text
+                                ?.trim()
+                                ?: textoDetectado.lines().firstOrNull { it.isNotBlank() }?.trim()
 
-                        if (!nombrePropuesto.isNullOrBlank()) {
-
-                            val dialogo = AlertDialog.Builder(this)
-                                .setTitle("Producto reconocido")
-                                .setMessage(
-                                    "El texto detectado es:\n\n$textoDetectado\n\n" +
-                                            "¿Desea utilizarlo como nombre del producto?"
-                                )
-                                .setPositiveButton("Aceptar") { _, _ ->
-                                    mostrarRevisionProducto(nombrePropuesto)
-                                }
-                                .setNegativeButton("Corregir por voz") { _, _ ->
-                                    if (::textToSpeech.isInitialized) {
-                                        textToSpeech.stop()
+                            if (!nombrePropuesto.isNullOrBlank()) {
+                                val dialogo = AlertDialog.Builder(this)
+                                    .setTitle("Nombre detectado")
+                                    .setMessage(
+                                        "Se detectó: $nombrePropuesto\n\n¿Desea utilizarlo como nombre del producto?"
+                                    )
+                                    .setPositiveButton("Aceptar") { _, _ ->
+                                        nombreEnRevision = nombrePropuesto
+                                        pedirFechaVencimiento(nombrePropuesto)
                                     }
-                                    iniciarEdicionPorVoz()
+                                    .setNegativeButton("Dictar nombre por voz") { _, _ ->
+                                        if (::textToSpeech.isInitialized) textToSpeech.stop()
+                                        modoVoz = ModoCaptura.NOMBRE
+                                        iniciarEdicionPorVoz("Dictar nombre por voz. Diga el nombre del producto")
+                                    }
+                                    .setNeutralButton("Sacar otra foto") { _, _ ->
+                                        if (::textToSpeech.isInitialized) textToSpeech.stop()
+                                        modoCamara = ModoCaptura.NOMBRE
+                                        hablar("Volviendo a sacar foto del producto. Apunte, saque la foto y presione OK.")
+                                        abrirCamara()
+                                    }
+                                    .create()
+
+                                dialogo.setOnShowListener {
+                                    anunciarResultado(
+                                        "Nombre detectado: $nombrePropuesto. ¿Desea utilizarlo, dictar el nombre por voz o sacar otra foto?"
+                                    )
                                 }
-                                .create()
-
-                            dialogo.setOnShowListener {
-                                anunciarResultado(
-                                    "Producto reconocido. El texto detectado es: " +
-                                            "$textoDetectado. ¿Desea utilizarlo como nombre del producto?"
-                                )
+                                dialogo.show()
+                            } else {
+                                anunciarResultado("No se pudo identificar el nombre del producto")
                             }
-
-                            dialogo.show()
-
                         } else {
-                            anunciarResultado(
-                                "No se pudo identificar el nombre del producto"
-                            )
+                            anunciarResultado("No se encontró texto en la imagen")
                         }
 
                     } else {
-                        anunciarResultado("No se encontró texto en la imagen")
+                        // --- PASO 2: SOLO BUSCAMOS LA FECHA DE VENCIMIENTO ---
+                        val fecha = FechaUtils.extraerFechaDeOcr(textoDetectado)
+                        val nombre = nombreEnRevision ?: "Producto sin nombre"
+
+                        if (fecha != null) {
+                            fechaDetectadaEnRevision = fecha
+                            mostrarRevisionProducto(nombre)
+                        } else {
+                            // No encontró fecha: le avisamos y volvemos a ofrecer foto o voz
+                            anunciarResultado("No pude detectar una fecha de vencimiento en la foto. Puede volver a intentar o dictarla por voz.")
+                            pedirFechaVencimiento(nombre)
+                        }
                     }
                 }
+
                 .addOnFailureListener {
                     anunciarResultado("No se pudo reconocer el texto")
                 }
